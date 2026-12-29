@@ -172,9 +172,9 @@ function render(){
 const hints={
  yt:'Cole o link do vídeo ou da playlist. Ele toca no player oficial do YouTube; nada é baixado.',
  url:'Link direto para um arquivo de áudio (termina em .mp3, .m4a…). Serve para domínio público, como LibriVox/archive.org.',
- file:'Escolha arquivos de áudio que você já tem. Vários arquivos viram capítulos, na ordem do nome. Ficam guardados só neste aparelho.',
+ file:'Escolha arquivos de áudio que você já tem (mp3, m4a, m4b…). Arquivos grandes podem levar alguns minutos para salvar; não feche o app. Vários arquivos viram capítulos, na ordem do nome. Ficam guardados só neste aparelho.',
  ebook:'Escolha um .epub sem DRM ou .txt que você já possui. O app lê em voz alta com a voz do iPhone.'};
-function syncType(){const t=$('type').value;$('srcrow').style.display=(t==='yt'||t==='url')?'':'none';$('filerow').style.display=(t==='file'||t==='ebook')?'':'none';$('files').accept=t==='ebook'?'.epub,.txt,text/plain,application/epub+zip':'audio/*';$('files').multiple=t==='file';$('srclbl').textContent=t==='yt'?'Link do YouTube':'Link do áudio';$('hint').textContent=hints[t]}
+function syncType(){const t=$('type').value;$('srcrow').style.display=(t==='yt'||t==='url')?'':'none';$('filerow').style.display=(t==='file'||t==='ebook')?'':'none';if(t==='ebook')$('files').accept='.epub,.txt,text/plain,application/epub+zip';else $('files').removeAttribute('accept');$('files').multiple=t==='file';$('srclbl').textContent=t==='yt'?'Link do YouTube':'Link do áudio';$('hint').textContent=hints[t]}
 $('type').onchange=syncType;
 $('add').onclick=()=>{$('f').reset();syncType();render();$('dlg').showModal()};
 $('cancel').onclick=()=>$('dlg').close();
@@ -209,7 +209,8 @@ $('f').onsubmit=async e=>{
     else{
       const fs=[...$('files').files];if(!fs.length)throw new Error('Escolha um arquivo.');
       if(btn)btn.textContent='Salvando…';
-      if(type==='file'){fs.sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));await dbPut(it.id,{files:fs.map(f=>({name:f.name,blob:f}))});it.n=fs.length;it.title||=fs[0].name.replace(/\.[^.]+$/,'')}
+      try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(_){}
+      if(type==='file'){fs.sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));try{await dbPut(it.id,{files:fs.map(f=>({name:f.name,blob:f}))})}catch(er){await dbDel(it.id);throw new Error(er&&er.name==='QuotaExceededError'?'Sem espaço no navegador para guardar este arquivo.':'Não consegui guardar o arquivo neste aparelho ('+(er&&er.message||er)+'). Tente um arquivo menor ou dividido em capítulos.')}it.n=fs.length;it.title||=fs[0].name.replace(/\.[^.]+$/,'')}
       else{const f=fs[0];let ch;if(/\.epub$/i.test(f.name))ch=await epubChapters(f);else ch=[(await f.text()).trim()];if(!ch[0])throw new Error('Arquivo vazio.');await dbPut(it.id,{chapters:ch});it.n=ch.length;it.title||=f.name.replace(/\.[^.]+$/,'')}
     }
     items.push(it);save();$('dlg').close();render();
