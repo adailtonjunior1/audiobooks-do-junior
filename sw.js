@@ -1,4 +1,4 @@
-const C='ab-v7',F=['./','index.html','manifest.json','jszip.min.js'];
+const C='ab-v8',F=['./','index.html','manifest.json','jszip.min.js'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(F)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(u.origin!==location.origin||e.request.method!=='GET')return;

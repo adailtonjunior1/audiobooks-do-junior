@@ -83,6 +83,7 @@ input,select,textarea{width:100%;background:var(--bg);border:1px solid var(--lin
   <label>Livro</label><input id="title" placeholder="Ex.: Livro 1 - A Pedra Filosofal">
   <div id="srcrow"><label id="srclbl">Link</label><input id="src" inputmode="url"></div>
   <div id="filerow" style="display:none"><label>Arquivo(s)</label><input type="file" id="files" multiple></div>
+  <label>Capa / miniatura (opcional)</label><input type="file" id="cover" accept="image/*">
   <div class="hint" id="hint"></div>
   <div class="row"><button type="button" id="cancel">Cancelar</button><button type="submit" class="pri">Salvar</button></div>
  </form>
@@ -92,10 +93,10 @@ input,select,textarea{width:100%;background:var(--bg);border:1px solid var(--lin
  <form method="dialog" id="ef">
   <b>Editar</b>
   <label>Livro</label><input id="etitle">
-  <label>Saga</label><input id="ecoll" list="colls">
-  <label>Imagem de capa</label><input type="file" id="ecover" accept="image/*">
+  <label class="bo">Saga</label><input id="ecoll" list="colls" class="bo">
+  <label>Imagem de capa (miniatura)</label><input type="file" id="ecover" accept="image/*">
   <div class="hint">A imagem é reduzida e fica guardada só neste aparelho.</div>
-  <div class="row" style="justify-content:space-between"><button type="button" id="eclear">Tirar capa</button><button type="button" id="ereset">Marcar como não ouvido</button></div>
+  <div class="row" style="justify-content:space-between"><button type="button" id="eclear">Tirar capa</button><button type="button" id="ereset" class="bo">Marcar como não ouvido</button></div>
   <div class="row"><button type="button" id="ecancel">Cancelar</button><button type="submit" class="pri">Salvar</button></div>
  </form>
 </dialog>
@@ -135,7 +136,10 @@ const dbDel=async k=>{const d=await db();d.transaction('b','readwrite').objectSt
 // ---------- Biblioteca ----------
 const ICON={yt:['youtube','YouTube'],url:['link','Áudio'],file:['headphones','Arquivo'],ebook:['book-open','E-book']};
 const covers={};
-async function coverUrl(it){if(covers[it.id]!==undefined)return covers[it.id];let u=null;try{const b=await dbGet(it.id+':cover');if(b)u=URL.createObjectURL(b)}catch(e){}if(!u&&it.type==='yt'&&it.src.vid)u='https://i.ytimg.com/vi/'+it.src.vid+'/mqdefault.jpg';return covers[it.id]=u}
+const clearCovers=()=>Object.keys(covers).forEach(k=>delete covers[k]);
+async function coverBlob(it){let b=null;try{b=(await dbGet(it.id+':cover'))||(await dbGet('saga:'+sagaOf(it)))}catch(e){}return b}
+async function coverUrl(it){if(covers[it.id]!==undefined)return covers[it.id];let u=null;const b=await coverBlob(it);if(b)u=URL.createObjectURL(b);if(!u&&it.type==='yt'&&it.src.vid)u='https://i.ytimg.com/vi/'+it.src.vid+'/mqdefault.jpg';return covers[it.id]=u}
+async function sagaCover(n){const k='saga:'+n;if(covers[k]!==undefined)return covers[k];let u=null;try{const b=await dbGet(k);if(b)u=URL.createObjectURL(b)}catch(e){}return covers[k]=u}
 function shrink(file){return new Promise((ok,no)=>{const im=new Image(),u=URL.createObjectURL(file);im.onload=()=>{const m=400,k=Math.min(1,m/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=im.width*k;c.height=im.height*k;c.getContext('2d').drawImage(im,0,0,c.width,c.height);c.toBlob(b=>{URL.revokeObjectURL(u);b?ok(b):no(new Error('imagem inválida'))},'image/jpeg',.85)};im.onerror=()=>no(new Error('imagem inválida'));im.src=u})}
 function row(it,resume,open){
   const d=document.createElement('div');d.className='item';
@@ -155,14 +159,19 @@ function row(it,resume,open){
   }
   return d;
 }
-let editing=null;
-function openEdit(it){editing=it;$('ef').reset();$('etitle').value=it.title;$('ecoll').value=it.coll||'';$('edlg').showModal()}
+let editing=null,editingSaga=null;
+function editMode(saga){document.querySelectorAll('#ef .bo').forEach(e=>e.style.display=saga?'none':'');$('ef').querySelector('b').textContent=saga?'Editar saga':'Editar livro';$('ef').querySelector('label').textContent=saga?'Nome da saga':'Livro'}
+function openEdit(it){editing=it;editingSaga=null;$('ef').reset();editMode(false);$('etitle').value=it.title;$('ecoll').value=it.coll||'';$('edlg').showModal()}
+function openEditSaga(n){editing=null;editingSaga=n;$('ef').reset();editMode(true);$('etitle').value=n;$('edlg').showModal()}
 $('ecancel').onclick=()=>$('edlg').close();
-$('eclear').onclick=async()=>{await dbDel(editing.id+':cover');delete covers[editing.id];$('edlg').close();render()};
+$('eclear').onclick=async()=>{await dbDel(editingSaga?'saga:'+editingSaga:editing.id+':cover');clearCovers();$('edlg').close();render()};
 $('ereset').onclick=()=>{editing.done=false;editing.pos=0;editing.idx=0;save();$('edlg').close();render()};
-$('ef').onsubmit=async e=>{e.preventDefault();editing.title=$('etitle').value.trim()||editing.title;editing.coll=$('ecoll').value.trim();
-  const f=$('ecover').files[0];if(f){try{await dbPut(editing.id+':cover',await shrink(f));delete covers[editing.id]}catch(err){}}
-  save();$('edlg').close();render()};
+$('ef').onsubmit=async e=>{e.preventDefault();const f=$('ecover').files[0];let blob=null;if(f){try{blob=await shrink(f)}catch(err){}}
+  if(editingSaga){const old=editingSaga,nn=$('etitle').value.trim()||old;
+    if(nn!==old){const oc=await dbGet('saga:'+old);items.forEach(i=>{if(sagaOf(i)===old)i.coll=nn===NS?'':nn});if(oc){await dbPut('saga:'+nn,oc);await dbDel('saga:'+old)}if(view.saga===old)view.saga=nn}
+    if(blob)await dbPut('saga:'+nn,blob)}
+  else{editing.title=$('etitle').value.trim()||editing.title;editing.coll=$('ecoll').value.trim();if(blob)await dbPut(editing.id+':cover',blob);if(view.saga&&view.book===editing.id)view.saga=sagaOf(editing)}
+  clearCovers();save();$('edlg').close();render()};
 let view={saga:null,book:null};
 const NS='Sem saga';
 const sagaOf=i=>i.coll||NS;
@@ -188,11 +197,12 @@ function render(){
   const g={};items.forEach(i=>(g[sagaOf(i)]??=[]).push(i));
   Object.keys(g).sort((a,b)=>a.localeCompare(b)).forEach(k=>{const l=g[k];
     const d=document.createElement('div');d.className='item folder';
-    const cv=document.createElement('div');cv.className='cov';cv.innerHTML=ic('folder');
+    const cv=document.createElement('div');cv.className='cov';cv.innerHTML=ic('folder');sagaCover(k).then(u=>{if(u){cv.innerHTML='';const im=document.createElement('img');im.src=u;im.style.cssText='width:100%;height:100%;object-fit:cover;border-radius:12px';cv.append(im)}});
     const t=document.createElement('div');t.className='t';const b=document.createElement('b');b.textContent=k;
     const sm=document.createElement('small');sm.textContent=l.length+(l.length===1?' livro':' livros')+' · '+l.filter(x=>x.done).length+' concluídos';
     t.append(b,sm);const go=document.createElement('span');go.className='go';go.innerHTML=ic('chevron-right');
-    d.append(cv,t,go);d.onclick=()=>{view.saga=k;view.book=null;render()};w.append(d)});
+    const ed=document.createElement('button');ed.className='x';ed.innerHTML=ic('pencil');ed.setAttribute('aria-label','Editar saga');ed.onclick=ev=>{ev.stopPropagation();openEditSaga(k)};
+    d.append(cv,t,ed,go);d.onclick=()=>{view.saga=k;view.book=null;render()};w.append(d)});
   L.append(h2,w);
 }
 async function renderBook(it,L){
@@ -203,7 +213,8 @@ async function renderBook(it,L){
   const ed=document.createElement('button');ed.innerHTML=ic('pencil');ed.style.flex='none';ed.setAttribute('aria-label','Editar');ed.onclick=()=>openEdit(it);
   bk.append(pl,ad,ed);
   const h=document.createElement('div');h.className='sec';h.style.padding='0 4px 10px';h.style.fontSize='22px';h.style.color='var(--tx)';h.style.textTransform='none';h.style.letterSpacing='0';h.textContent=it.title;
-  top.append(h,bk);L.append(top);
+  const hd=document.createElement('div');hd.style.cssText='display:flex;gap:14px;align-items:center;margin-bottom:12px';const bc=document.createElement('img');bc.className='cov';bc.style.cssText='width:88px;height:88px;border-radius:16px';bc.alt='';coverUrl(it).then(u=>{if(u)bc.src=u;else bc.style.display='none'});h.style.margin='0';h.style.flex='1';hd.append(bc,h);
+  top.append(hd,bk);L.append(top);
   if(!it.tracks){try{const r=await dbGet(it.id);if(r&&r.files){it.tracks=r.files.map(f=>f.name);it.n=it.tracks.length;save()}}catch(e){}}
   if(view.book!==it.id)return;
   const tr=it.tracks||[];const w=document.createElement('div');w.className='col';const card=document.createElement('div');card.className='card';
@@ -256,11 +267,12 @@ $('f').onsubmit=async e=>{
       const fs=[...$('files').files];if(!fs.length)throw new Error('Escolha um arquivo.');
       if(btn)btn.textContent='Salvando…';
       try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(_){}
-      if(type==='file'){fs.sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));const ex=items.find(z=>z.type==='file'&&sagaOf(z)===sagaOf(it)&&z.title.toLowerCase()===it.title.toLowerCase());if(ex){const r=(await dbGet(ex.id))||{files:[]};const all=r.files.concat(fs.map(f=>({name:f.name,blob:f})));await dbPut(ex.id,{files:all});ex.n=all.length;ex.tracks=all.map(f=>f.name);ex.done=false;save();view={saga:sagaOf(ex),book:ex.id};$('dlg').close();render();return}
+      if(type==='file'){fs.sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));const ex=items.find(z=>z.type==='file'&&sagaOf(z)===sagaOf(it)&&z.title.toLowerCase()===it.title.toLowerCase());if(ex){const r=(await dbGet(ex.id))||{files:[]};const all=r.files.concat(fs.map(f=>({name:f.name,blob:f})));await dbPut(ex.id,{files:all});ex.n=all.length;ex.tracks=all.map(f=>f.name);ex.done=false;{const cf=$('cover').files[0];if(cf){try{await dbPut(ex.id+':cover',await shrink(cf));clearCovers()}catch(_){}}}save();view={saga:sagaOf(ex),book:ex.id};$('dlg').close();render();return}
       try{await dbPut(it.id,{files:fs.map(f=>({name:f.name,blob:f}))})}catch(er){await dbDel(it.id);throw new Error(er&&er.name==='QuotaExceededError'?'Sem espaço no navegador para guardar este arquivo.':'Não consegui guardar o arquivo neste aparelho ('+(er&&er.message||er)+'). Tente um arquivo menor ou dividido em capítulos.')}it.n=fs.length;it.tracks=fs.map(f=>f.name);it.title||=fs[0].name.replace(/\.[^.]+$/,'')}
       else{const f=fs[0];let ch;if(/\.epub$/i.test(f.name))ch=await epubChapters(f);else ch=[(await f.text()).trim()];if(!ch[0])throw new Error('Arquivo vazio.');await dbPut(it.id,{chapters:ch});it.n=ch.length;it.title||=f.name.replace(/\.[^.]+$/,'')}
     }
-    items.push(it);save();view={saga:sagaOf(it),book:it.type==='file'?it.id:null};$('dlg').close();render();
+    {const cf=$('cover').files[0];if(cf){try{await dbPut(it.id+':cover',await shrink(cf))}catch(_){}}}
+    if(btn)btn.textContent='Salvar';items.push(it);save();view={saga:sagaOf(it),book:it.type==='file'?it.id:null};$('dlg').close();render();
   }catch(err){$('hint').textContent='⚠ '+err.message;if(btn)btn.textContent='Salvar'}
 };
 
@@ -307,7 +319,8 @@ async function play(it,startIdx){
   }
 }
 au.onplay=()=>setPP(true);au.onpause=()=>setPP(false);
-function ms(){if(!('mediaSession'in navigator)||!cur)return;navigator.mediaSession.metadata=new MediaMetadata({title:cur.title,artist:cur.coll||'Audiobook'});
+function ms(){if(!('mediaSession'in navigator)||!cur)return;const it=cur;navigator.mediaSession.metadata=new MediaMetadata({title:it.title,artist:it.coll||'Audiobook',album:it.coll||''});
+ coverBlob(it).then(b=>{if(!b)return;const r=new FileReader();r.onload=()=>{if(cur===it)navigator.mediaSession.metadata=new MediaMetadata({title:it.title,artist:it.coll||'Audiobook',album:it.coll||'',artwork:[{src:r.result,sizes:'400x400',type:'image/jpeg'}]})};r.readAsDataURL(b)}).catch(()=>{});
  const h={play:()=>toggle(),pause:()=>toggle(),seekbackward:()=>skip(-10),seekforward:()=>skip(10)};for(const k in h)try{navigator.mediaSession.setActionHandler(k,h[k])}catch(e){}}
 function toggle(){if(!cur)return;if(cur.type==='yt'){yt.getPlayerState()===1?yt.pauseVideo():yt.playVideo()}else if(cur.type==='ebook'){tts.toggle()}else{au.paused?au.play():au.pause()}}
 function skip(s){if(!cur)return;if(cur.type==='yt'){yt.seekTo(yt.getCurrentTime()+s,true)}else if(cur.type==='ebook'){tts.skip(s>0?3:-3)}else au.currentTime=Math.max(0,au.currentTime+s)}
