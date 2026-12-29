@@ -106,7 +106,7 @@ input,select,textarea{width:100%;background:var(--bg);border:1px solid var(--lin
  <div id="txt"></div>
  <input type="range" id="seek" min="0" max="1000" value="0">
  <div class="ctl">
-  <button id="tprev" class="tn" aria-label="Áudio anterior" style="display:none"></button><button id="back" class="skip" aria-label="Voltar 15 segundos"><i id="ib"></i><span>15</span></button><button id="pp" class="pri round big" aria-label="Tocar ou pausar"></button><button id="fwd" class="skip" aria-label="Avançar 30 segundos"><i id="if"></i><span>30</span></button><button id="tnext" class="tn" aria-label="Próximo áudio" style="display:none"></button>
+  <button id="tprev" class="tn" aria-label="Áudio anterior" style="display:none"></button><button id="back" class="skip" aria-label="Voltar 10 segundos"><i id="ib"></i><span>10</span></button><button id="pp" class="pri round big" aria-label="Tocar ou pausar"></button><button id="fwd" class="skip" aria-label="Avançar 10 segundos"><i id="if"></i><span>10</span></button><button id="tnext" class="tn" aria-label="Próximo áudio" style="display:none"></button>
  </div>
  <div class="opts">
   <select id="spd" aria-label="Velocidade"><option>0.75</option><option selected>1</option><option>1.25</option><option>1.5</option><option>2</option></select>
@@ -308,11 +308,11 @@ async function play(it,startIdx){
 }
 au.onplay=()=>setPP(true);au.onpause=()=>setPP(false);
 function ms(){if(!('mediaSession'in navigator)||!cur)return;navigator.mediaSession.metadata=new MediaMetadata({title:cur.title,artist:cur.coll||'Audiobook'});
- const h={play:()=>toggle(),pause:()=>toggle(),seekbackward:()=>skip(-15),seekforward:()=>skip(30)};for(const k in h)try{navigator.mediaSession.setActionHandler(k,h[k])}catch(e){}}
+ const h={play:()=>toggle(),pause:()=>toggle(),seekbackward:()=>skip(-10),seekforward:()=>skip(10)};for(const k in h)try{navigator.mediaSession.setActionHandler(k,h[k])}catch(e){}}
 function toggle(){if(!cur)return;if(cur.type==='yt'){yt.getPlayerState()===1?yt.pauseVideo():yt.playVideo()}else if(cur.type==='ebook'){tts.toggle()}else{au.paused?au.play():au.pause()}}
 function skip(s){if(!cur)return;if(cur.type==='yt'){yt.seekTo(yt.getCurrentTime()+s,true)}else if(cur.type==='ebook'){tts.skip(s>0?3:-3)}else au.currentTime=Math.max(0,au.currentTime+s)}
 $('tprev').onclick=()=>trackGo&&trackGo(-1);$('tnext').onclick=()=>trackGo&&trackGo(1);
-$('pp').onclick=toggle;$('back').onclick=()=>skip(-15);$('fwd').onclick=()=>skip(30);
+$('pp').onclick=toggle;$('back').onclick=()=>skip(-10);$('fwd').onclick=()=>skip(10);
 $('seek').oninput=e=>{if(au.duration)au.currentTime=e.target.value/1000*au.duration};
 $('spd').onchange=e=>{speed=+e.target.value;au.playbackRate=speed;try{yt&&yt.setPlaybackRate(speed)}catch(_){}tts.rate(speed)};
 function setSleep(m){clearTimeout(sleepT);sleepT=null;m=+m;if(m)sleepT=setTimeout(()=>{if(cur){cur.type==='yt'?yt.pauseVideo():cur.type==='ebook'?tts.pause():au.pause()}$('sleep').value=0;sleepT=null},m*60000)}
